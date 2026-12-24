@@ -30,3 +30,16 @@ jobs:
           name: SwingChat-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Build and verify standalone diagnostic APK
+        run: |
+          ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Diagnostic.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Diagnostic.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Diagnostic.apk > badging.txt
+          grep -F "package: name='jp.swingchat.diagnostic'" badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwingChat-Diagnostic
+          path: android/SwingChat-Diagnostic.apk
+          if-no-files-found: error

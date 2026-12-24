@@ -3,7 +3,9 @@ android {
     namespace = "jp.swingchat"
     compileSdk = 35
     defaultConfig {
-        applicationId = "jp.swingchat"
+        val standalone = providers.gradleProperty("standaloneDiagnostic").isPresent
+        applicationId = if (standalone) "jp.swingchat.diagnostic" else "jp.swingchat"
+        manifestPlaceholders["appName"] = if (standalone) "SwingChat 診断" else "SwingChat"
         minSdk = 26
         targetSdk = 35
         versionCode = 4
