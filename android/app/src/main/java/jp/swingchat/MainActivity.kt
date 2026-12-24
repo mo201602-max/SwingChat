@@ -39,8 +39,8 @@ class MainActivity : Activity() {
         val scroll=ScrollView(this).apply { addView(root); isFillViewport=true }
         if(Build.VERSION.SDK_INT>=30) scroll.setOnApplyWindowInsetsListener { v,ins -> val s=ins.getInsets(WindowInsets.Type.systemBars());v.setPadding(s.left,s.top,s.right,s.bottom);ins }
         else scroll.fitsSystemWindows=true
-        root.addView(label("SWING ↗",36f));root.addView(label("角度に合わせて、空中にことばを。",18f))
-        root.addView(label("角度モードは往復表示。中央の向きを設定し、\n同じ角度に同じ文字の列を描きます。"))
+        root.addView(label("SWING ↗",36f));root.addView(label("横振りで、空中にことばを。",18f))
+        root.addView(label("X軸モードは左右に約3往復して学習。\nそのまま振り続けると往復表示します。"))
         root.addView(Button(this).apply {
             text="加速度の波形を見る"
             setOnClickListener {
@@ -57,7 +57,7 @@ class MainActivity : Activity() {
             }) }
         }
         root.addView(label("表示方式"))
-        mode=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("角度に同期（往復）","一定テンポ（片方向・従来方式）"));setSelection(prefs.getInt("mode",0));root.addView(this) }
+        mode=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("角度に同期（往復）","一定テンポ（片方向・従来方式）","X軸加速度（往復・自動学習）"));setSelection(prefs.getInt("mode",2));root.addView(this) }
         angleSpan=slider("表示する角度の幅",30,160,prefs.getInt("angleSpan",120),"°")
         root.addView(label("角度を測る軸"))
         axis=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("左右に倒す（画面に垂直な軸・ロール）","前後に倒す（スマホの横軸）"));setSelection(prefs.getInt("axis",0));root.addView(this) }
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         reverse=CheckBox(this).apply { text="文字の進む方向を反転";setTextColor(Color.LTGRAY);isChecked=prefs.getBoolean("reverse",false) };root.addView(reverse)
         estimate=label("");root.addView(estimate);updateEstimate()
         val startButton=Button(this).apply { setOnClickListener { startLight() } };root.addView(startButton)
-        fun refreshMode(){ val angleMode=mode.selectedItemPosition==0;angleSpan.isEnabled=angleMode;axis.isEnabled=angleMode;tempo.isEnabled=!angleMode;sweep.isEnabled=!angleMode;startButton.text=if(angleMode) "中央を向けて開始 ↗" else "4拍カウントして開始 ↗";updateEstimate() }
+        fun refreshMode(){ val angleMode=mode.selectedItemPosition==0;angleSpan.isEnabled=angleMode;axis.isEnabled=angleMode;tempo.isEnabled=mode.selectedItemPosition==1;sweep.isEnabled=tempo.isEnabled;startButton.text=if(mode.selectedItemPosition==2) "横振りの学習を開始" else if(angleMode) "中央を向けて開始 ↗" else "4拍カウントして開始 ↗";updateEstimate() }
         mode.onItemSelectedListener=object:AdapterView.OnItemSelectedListener { override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){refreshMode()};override fun onNothingSelected(p:AdapterView<*>?){} };refreshMode()
         root.addView(label("角度モード：スマホを縦に持ち、振る範囲の中央を向けて開始します。初期値は左右60°ずつ、合計120°。往路と復路の同じ角度に同じ列を表示します。表示範囲の外や静止中は消灯します。\n\n中央がずれたら画面の「ここを中央に」で設定し直せます。文字列の先頭の角度では別色マークが点灯します。左右が逆なら反転を使ってください。\n\n画面を正面に向けたまま、ペンライトのようにスマホの上端を左右へ倒してください。肘や肩を中心に弧を描いて振ります。その場で回すだけ・向きを固定して平行移動するだけではうまく描けません。\n\nストラップを使い、周囲に十分な空間を確保してください。強い点滅が苦手な方は使用を控えてください。\n\n高リフレッシュレートを優先しますが、実際の速度は端末設定・省電力・温度などに依存します。"))
         setContentView(scroll)
@@ -79,6 +79,10 @@ class MainActivity : Activity() {
     private fun updateEstimate() {
         if(!::tempo.isInitialized||!::sweep.isInitialized)return
         val rate=currentDisplay().refreshRate
+        if(mode.selectedItemPosition==2) {
+            estimate.text="画面を正面に向けて左右に振ります。止まると再学習します。"
+            return
+        }
         if(::mode.isInitialized && mode.selectedItemPosition==0) {
             val manager=getSystemService(Context.SENSOR_SERVICE) as SensorManager
             val sensor=manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -103,7 +107,7 @@ class MainActivity : Activity() {
         attrs.preferredDisplayModeId=best?.modeId?:current.modeId;attrs.preferredRefreshRate=best?.refreshRate?:display.refreshRate;attrs.screenBrightness=brightness.progress/100f;window.attributes=attrs
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        light=LightView(this,text,timeline,colors[palette.selectedItemPosition],reverse.isChecked,if(angleMode)angleSpan.progress else null,if(axis.selectedItemPosition==0)3 else 1)
+        light=LightView(this,text,timeline,colors[palette.selectedItemPosition],reverse.isChecked,if(angleMode)angleSpan.progress else null,if(axis.selectedItemPosition==0)3 else 1,mode.selectedItemPosition==2)
         stage.addView(light,FrameLayout.LayoutParams(-1,-1))
         val exit=Button(this).apply { this.text="終了 ×";alpha=.65f;setOnClickListener { stopLight() } }
         stage.addView(exit,FrameLayout.LayoutParams(dp(100),dp(54),Gravity.BOTTOM or Gravity.END).apply {setMargins(dp(16),0,dp(16),dp(28))})
@@ -125,11 +129,12 @@ class MainActivity : Activity() {
     @Deprecated("Platform back callback for minSdk 26") override fun onBackPressed(){if(light!=null)stopLight() else super.onBackPressed()}
 }
 
-private class LightView(context:Context,text:String,private val timeline:BeatTimeline,private val ink:Int,private val reverse:Boolean,span:Int?,axis:Int): View(context),Choreographer.FrameCallback,SensorEventListener {
+private class LightView(context:Context,text:String,private val timeline:BeatTimeline,private val ink:Int,private val reverse:Boolean,span:Int?,axis:Int,useX:Boolean): View(context),Choreographer.FrameCallback,SensorEventListener {
+    private val motion=if(useX) HorizontalSweep() else null
     private val angleSweep=span?.let{AngleSweep(it,timeline.columns,reverse)}
     private val tracker=RelativeAngleTracker(axis)
     private val sensorManager=context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val sensor=if(span==null)null else sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    private val sensor=if(useX) sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) else if(span==null)null else sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val quaternion=FloatArray(4)
     private var sensorReady=false
     private var sensorError=false
@@ -138,7 +143,13 @@ private class LightView(context:Context,text:String,private val timeline:BeatTim
     private var lastAccuracy=SensorManager.SENSOR_STATUS_ACCURACY_HIGH
     fun recenter(){tracker.recenter();angleSweep?.recenter();sensorReady=false;lastSensor=0;centeredAt=0}
     override fun onSensorChanged(event:SensorEvent){
-        if(!active || angleSweep==null)return
+        if(!active)return
+        if(motion!=null){
+            motion.sample(event.timestamp,event.values[0])
+            lastSensor=event.timestamp
+            return
+        }
+        if(angleSweep==null)return
         SensorManager.getQuaternionFromVector(quaternion,event.values)
         val degrees=tracker.sample(quaternion[0].toDouble(),quaternion[1].toDouble(),quaternion[2].toDouble(),quaternion[3].toDouble())
         if(degrees==null){angleSweep.recenter();sensorReady=false;return}
@@ -166,9 +177,9 @@ private class LightView(context:Context,text:String,private val timeline:BeatTim
         canvas.drawText(text,timeline.columns/2f,baseline,paint)
         pixels=Array(timeline.columns){x->BooleanArray(16){y->Color.alpha(bitmap.getPixel(x,y))>=100} };bitmap.recycle()
         paint.textScaleX=1f
-        contentDescription=if(angleSweep==null)"拍に同期した片方向の文字表示" else "角度に同期した往復の文字表示"
+        contentDescription=if(motion!=null) "X軸加速度による往復表示" else if(angleSweep==null)"拍に同期した片方向の文字表示" else "角度に同期した往復の文字表示"
     }
-    override fun onAttachedToWindow(){super.onAttachedToWindow();if(angleSweep!=null){recenter();sensorError=sensor==null || !sensorManager.registerListener(this,sensor,10_000)};Choreographer.getInstance().postFrameCallback(this)}
+    override fun onAttachedToWindow(){super.onAttachedToWindow();if(angleSweep!=null || motion!=null){recenter();sensorError=sensor==null || !sensorManager.registerListener(this,sensor,10_000)};Choreographer.getInstance().postFrameCallback(this)}
     override fun doFrame(frameTimeNanos:Long){
         if(!active)return
         if(start==0L){start=frameTimeNanos;sampleStart=start}
@@ -183,8 +194,8 @@ private class LightView(context:Context,text:String,private val timeline:BeatTim
         val state=timeline.at(now-start)
         val sensorNow=SystemClock.elapsedRealtimeNanos()
         val angleColumn=angleSweep?.column(sensorNow) ?: -1
-        val column=if(angleSweep==null)state.column else angleColumn
-        val showMarker=if(angleSweep==null)state.marker else angleColumn==0
+        val column=motion?.column(sensorNow,timeline.columns) ?: if(angleSweep==null)state.column else angleColumn
+        val showMarker=if(motion!=null) column==(if(reverse) timeline.columns-1 else 0) else if(angleSweep==null)state.marker else angleColumn==0
         paint.style=Paint.Style.FILL
         if(column>=0){
             val index=if(angleSweep!=null)column else if(reverse)timeline.columns-1-column else column
@@ -193,8 +204,25 @@ private class LightView(context:Context,text:String,private val timeline:BeatTim
             for(row in 0..15)if(pixels[index][row]) canvas.drawRect((width-stripe)/2f,top+row*height/16,(width+stripe)/2f,top+(row+.9f)*height/16,paint)
         }
         if(showMarker){paint.color=marker;val half=width*.07f;canvas.drawRect(width/2f-half,height*.055f,width/2f+half,height*.09f,paint);canvas.drawRect(width/2f-half,height*.87f,width/2f+half,height*.905f,paint)}
-        if(angleSweep==null && state.countdown>0){paint.color=Color.WHITE;paint.textAlign=Paint.Align.CENTER;paint.textSize=width*.2f;canvas.drawText(state.countdown.toString(),width/2f,height*.47f,paint);paint.textSize=width*.034f;canvas.drawText("別色マークに合わせて、腕を前へ",width/2f,height*.56f,paint)}
+        if(motion==null && angleSweep==null && state.countdown>0){paint.color=Color.WHITE;paint.textAlign=Paint.Align.CENTER;paint.textSize=width*.2f;canvas.drawText(state.countdown.toString(),width/2f,height*.47f,paint);paint.textSize=width*.034f;canvas.drawText("別色マークに合わせて、腕を前へ",width/2f,height*.56f,paint)}
         paint.color=Color.DKGRAY;paint.textAlign=Paint.Align.LEFT;paint.textSize=resources.displayMetrics.scaledDensity*10
+        if(motion!=null){
+            paint.textAlign=Paint.Align.CENTER
+            if(column<0){
+                paint.color=Color.WHITE
+                paint.textSize=width*.04f
+                val hint=when {
+                    sensorError -> "X軸加速度を取得できません"
+                    lastSensor==0L -> "センサー待機中"
+                    sensorNow-lastSensor>150_000_000L -> "センサー更新停止"
+                    else -> "左右に振り続けてください　${motion.steps} / 6"
+                }
+                canvas.drawText(hint,width/2f,height*.5f,paint)
+            } else {
+                canvas.drawText(String.format(Locale.JAPAN,"X　周期 %.2f秒　振幅 %.1f m/s²",motion.half*2,motion.amplitude),width/2f,height*.035f,paint)
+            }
+            return
+        }
         if(angleSweep!=null){
             val stale=sensorReady && sensorNow-lastSensor>150_000_000L
             val hint=when { sensorError -> "回転センサーを開始できませんでした";!sensorReady -> "中央を設定中…";stale -> "センサーの更新が止まっています";sensorNow-centeredAt<1_000_000_000L -> "中央を設定しました。弧を描いて振ってください";else -> null }
