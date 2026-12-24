@@ -14,6 +14,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private val lime = Color.rgb(196,245,107)
+    private var diagnostic: MotionDialog? = null
     private var light: LightView? = null
     private lateinit var message: EditText
     private lateinit var resolution: Spinner
@@ -40,6 +41,12 @@ class MainActivity : Activity() {
         else scroll.fitsSystemWindows=true
         root.addView(label("SWING ↗",36f));root.addView(label("角度に合わせて、空中にことばを。",18f))
         root.addView(label("角度モードは往復表示。中央の向きを設定し、\n同じ角度に同じ文字の列を描きます。"))
+        root.addView(Button(this).apply {
+            text="加速度の波形を見る"
+            setOnClickListener {
+                diagnostic=MotionDialog(this@MainActivity).apply { show() }
+            }
+        })
         root.addView(label("メッセージ（まずは1文字がおすすめ）"))
         message=EditText(this).apply { setText(prefs.getString("text","H"));setTextColor(Color.WHITE);setSingleLine();filters=arrayOf(InputFilter.LengthFilter(4));textSize=30f };root.addView(message)
         fun slider(title: String, min: Int, max: Int, value: Int, unit: String): SeekBar {
@@ -114,7 +121,7 @@ class MainActivity : Activity() {
         else window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_VISIBLE
         settings()
     }
-    override fun onPause(){stopLight();super.onPause()}
+    override fun onPause(){diagnostic?.freeze();stopLight();super.onPause()}
     @Deprecated("Platform back callback for minSdk 26") override fun onBackPressed(){if(light!=null)stopLight() else super.onBackPressed()}
 }
 
