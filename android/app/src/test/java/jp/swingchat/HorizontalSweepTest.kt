@@ -32,4 +32,29 @@ class HorizontalSweepTest {
             assertEquals(-1,m.column(i*10_000_000L,16))
         }
     }
+
+    @Test fun slowWeakSwingMapsWholeMessageInsideCentralBand() {
+        val m = HorizontalSweep()
+        val forward = mutableSetOf<Int>()
+        val backward = mutableSetOf<Int>()
+        for(i in 0..2000) {
+            val t = i*10_000_000L
+            val phase = i*PI/200
+            m.sample(t,(.65*cos(phase)).toFloat())
+            if(i<1600) continue
+            val column=m.column(t,24,70)
+            if(abs(cos(phase))>.8) assertEquals(-1,column)
+            if(abs(cos(phase))<.6) assertTrue(column>=0)
+            if(column>=0) (if(i<1800) forward else backward).add(column)
+        }
+        assertEquals((0..23).toList(),forward.toList())
+        assertEquals((23 downTo 0).toList(),backward.toList())
+        assertEquals(2.0,m.half,.04)
+    }
+
+    @Test fun smallNoiseDoesNotStartLearning() {
+        val m=HorizontalSweep()
+        repeat(2000){ m.sample(it*10_000_000L,(.18*cos(it*PI/100)).toFloat()) }
+        assertEquals(0,m.steps)
+    }
 }

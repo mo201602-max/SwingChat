@@ -34,12 +34,12 @@ jobs:
       - name: Build and verify standalone diagnostic APK
         run: |
           ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-X.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-X.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-X.apk > badging.txt
-          grep -F "package: name='jp.swingchat.xsweep'" badging.txt
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Center.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Center.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Center.apk > badging.txt
+          grep -F "package: name='jp.swingchat.center'" badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SwingChat-X
-          path: android/SwingChat-X.apk
+          name: SwingChat-Center
+          path: android/SwingChat-Center.apk
           if-no-files-found: error
