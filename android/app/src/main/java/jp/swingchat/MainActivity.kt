@@ -13,6 +13,47 @@ import android.text.InputFilter
 
 
 class MainActivity : Activity() {
+    private val pendingCsv by lazy { java.io.File(cacheDir,"pending-swing.csv") }
+
+    fun exportTrace(tag: String, data: String) {
+        try {
+            pendingCsv.writeText(data)
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+            val picker = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type = "text/csv"
+                putExtra(android.content.Intent.EXTRA_TITLE,"Swing-${tag}-${stamp}.csv")
+            }
+            startActivityForResult(picker,72)
+        } catch (e: Exception) {
+            Toast.makeText(this,"保存画面を開けませんでした",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode != 72) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            pendingCsv.delete()
+            return
+        }
+        val bytes = runCatching { pendingCsv.readBytes() }.getOrNull()
+        pendingCsv.delete()
+        val resolver = contentResolver
+        Thread {
+            val message = try {
+                checkNotNull(resolver.openOutputStream(uri,"wt")).use { output ->
+                    output.write(checkNotNull(bytes))
+                }
+                "CSVを保存しました"
+            } catch (e: Exception) {
+                "保存できませんでした。保存先を変更してください"
+            }
+            runOnUiThread { Toast.makeText(applicationContext,message,Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
     private val lime = Color.rgb(196,245,107)
     private var diagnostic: MotionDialog? = null
     private var light: LightView? = null
@@ -37,7 +78,7 @@ class MainActivity : Activity() {
         root.addView(label("SWING ↗",36f));root.addView(label("横振りで、空中にことばを。",18f))
         root.addView(label("X軸の加速度を左右に約3往復して学習。\nそのまま振り続けると往復表示します。"))
         root.addView(Button(this).apply {
-            text="加速度の波形を見る"
+            text="波形を記録・CSV保存"
             setOnClickListener {
                 diagnostic=MotionDialog(this@MainActivity).apply { show() }
             }

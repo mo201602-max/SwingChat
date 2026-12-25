@@ -1,8 +1,8 @@
-# SwingChat 0.5.1
+# SwingChat 0.6.0
 
 Android 8以上で、重力を除いたX軸の加速度から横振りの周期を学習し、往復で文字を描きます。端末の線形加速度センサーが必要です。
 
-GitHub Actions の SwingChat-Stable を展開して SwingChat-Stable.apk を開きます。「SwingChat 安定版」は旧版と別にインストールでき、設定も独立しています。
+GitHub Actions の SwingChat-CSV を展開して SwingChat-CSV.apk を開きます。「SwingChat CSV」は旧版と別にインストールでき、設定も独立しています。
 
 1. 文字と列数を選択します。4文字の場合は24列から試してください。
 2. 表示幅を30〜100％で指定します。初期値70％では推定した振り幅の両端15％ずつを空け、中央に全列を配置します。実測角度ではなく正弦波で近似した位置です。
@@ -15,3 +15,11 @@ GitHub Actions の SwingChat-Stable を展開して SwingChat-Stable.apk を開�
 Android Studioで android/ を開き、JDK 17、SDK 35で ./gradlew testDebugUnitTest lintDebug assembleDebug を実行します。別アプリのビルドは ./gradlew assembleDebug -PstandaloneDiagnostic です。
 
 中央付近での小さな符号の反転を除くため、直前の振幅に応じたしきい値を反対向きに約30ミリ秒以上超えたときに中央通過を確定します。周期の計算にはゼロを横切った時刻を使います。
+
+## 波形を記録・CSV保存
+
+開始直後と終了前は約1秒静止し、間に5往復ほど振ります。停止して振り方を選び、CSVで保存してください。画面は直近8秒、CSVは開始から最大60秒です。保存前に閉じると記録は失われます。
+
+UTF-8、1行1センサーイベント。elapsed_ns は最初のイベントからの経過ナノ秒です。linear はAndroidの重力除去済み加速度（端末座標、m/s²）、gyro は角速度（rad/s、対応時のみ）。両者の取得間隔は異なります。空欄は欠測または対象外です。
+
+vx_est_m_s と dx_est_m は端末X軸の加速度を実測時間差で台形積分した比較用の推定値です。回転・ドリフト補正なし。150ms超の欠落または時間差ゼロで segment を切り替え、初速と位置をゼロに戻します。実際の空間速度や距離とは異なります。文字の制御には使用しません。

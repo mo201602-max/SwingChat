@@ -8,10 +8,14 @@ import android.view.*
 import android.widget.*
 import kotlin.math.*
 
-internal class MotionDialog(ctx: Context) : Dialog(ctx), SensorEventListener {
+internal class MotionDialog(ctx: MainActivity) : Dialog(ctx), SensorEventListener {
     private val manager = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
     private val graph = TraceView(ctx)
+    private val rows = mutableListOf<MotionRow>()
+    private val save = Button(ctx)
+    private val status = TextView(ctx)
+    private val finishRecording = Runnable { freeze() }
     private val toggle = Button(ctx)
     private var recording = false
     private val timeout = Runnable {
@@ -29,12 +33,25 @@ internal class MotionDialog(ctx: Context) : Dialog(ctx), SensorEventListener {
             setBackgroundColor(Color.rgb(14,20,17))
         }
         box.addView(TextView(ctx).apply {
-            text = "加速度の波形　直近8秒\n3往復ほど振って、記録を止めてください。\n● は強い山の候補です。中央でも出ることがあります。"
+            text = "加速度の波形　直近8秒\n前後1秒は静止し、5往復ほど振ります。\n● は強い山の候補です。中央でも出ることがあります。"
             setTextColor(Color.WHITE)
         })
         box.addView(graph, LinearLayout.LayoutParams(-1,0,1f))
         toggle.setOnClickListener { if (recording) freeze() else begin() }
+        box.addView(status.apply { setTextColor(Color.LTGRAY) })
+        val style = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,
+                listOf("普通","ゆっくり","速い","小さく","大きく","その他"))
+        }
+        box.addView(style)
         box.addView(toggle)
+        box.addView(save.apply {
+            text = "全記録をCSVで保存"
+            setOnClickListener {
+                val tag = listOf("normal","slow","fast","small","large","other")[style.selectedItemPosition]
+                ctx.exportTrace(tag,motionCsv(rows,tag))
+            }
+        })
         box.addView(Button(ctx).apply { text="閉じる"; setOnClickListener { dismiss() } })
         setContentView(box)
     }
@@ -46,19 +63,32 @@ internal class MotionDialog(ctx: Context) : Dialog(ctx), SensorEventListener {
     }
 
     private fun begin() {
+        rows.clear()
+        save.isEnabled = false
         graph.samples.clear()
         graph.invalidate()
         recording = sensor != null && manager.registerListener(this,sensor,10_000)
         toggle.text = if (recording) "記録を止める" else "加速度センサーが利用できません"
         toggle.isEnabled = recording
         if (recording) {
+            val gyro = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            val hasGyro = gyro != null && manager.registerListener(this,gyro,10_000)
+            status.text = if (hasGyro) "記録中　加速度＋ジャイロ（最大60秒）" else "記録中　加速度のみ（最大60秒）"
+            graph.postDelayed(finishRecording,60000)
             graph.keepScreenOn = true
             graph.postDelayed(timeout,3000)
         }
     }
 
     fun freeze() {
+        if (!recording) return
         recording = false
+        graph.removeCallbacks(finishRecording)
+        save.isEnabled = graph.samples.isNotEmpty()
+        if (save.isEnabled) {
+            val seconds = (rows.last().time-rows.first().time)/1e9
+            status.text = "全記録 %.1f 秒　%d 件".format(seconds,rows.size)
+        } else status.text = "加速度の記録なし"
         manager.unregisterListener(this)
         graph.removeCallbacks(timeout)
         graph.keepScreenOn = false
@@ -70,6 +100,9 @@ internal class MotionDialog(ctx: Context) : Dialog(ctx), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (!recording) return
         val (x,y,z) = event.values
+        val gyro = event.sensor.type == Sensor.TYPE_GYROSCOPE
+        rows.add(MotionRow(event.timestamp,gyro,x,y,z))
+        if (gyro) return
         graph.samples.addLast(Reading(event.timestamp,x,y,z))
         while (event.timestamp - graph.samples.first().time > WINDOW_NS) graph.samples.removeFirst()
         graph.postInvalidateOnAnimation()
