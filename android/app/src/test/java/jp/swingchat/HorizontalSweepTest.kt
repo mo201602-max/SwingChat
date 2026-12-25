@@ -65,7 +65,7 @@ class HorizontalSweepTest {
             val sign = if ((i / 60) % 2 == 0) 1 else -1
             // A shallow opposite lobe, rebound, then the real reversal.
             val x = when (offset) {
-                in 18..23 -> -.95
+                in 18..23 -> -1.9
                 in 24..29 -> 1.1
                 else -> 12*cos(PI*i/60)*sign
             }
