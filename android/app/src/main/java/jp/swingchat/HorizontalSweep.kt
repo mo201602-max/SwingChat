@@ -8,6 +8,7 @@ internal class HorizontalSweep {
     private var filtered = 0.0
     private var direction = 0
     private var crossing = 0.0
+    private var candidateSince = -1.0
     private var peak = 0.0
     private var peakAt = 0.0
     private var center = -1.0
@@ -23,9 +24,11 @@ internal class HorizontalSweep {
     fun sample(nanos: Long, x: Float) {
         val t = nanos * 1e-9
         if (t <= last || !x.isFinite()) return
-        if (t-last > .16 || (center >= 0 && t-center > 2.65)) {
+        if (t-last > .16 || (center >= 0 && t-center > 2.95)) {
             clear()
             direction = 0
+            candidateSince = -1.0
+            quietSince = -1.0
             filtered = 0.0
             peak = 0.0
         }
@@ -34,19 +37,29 @@ internal class HorizontalSweep {
         val before = filtered
         val limit = if (steps == 6) amplitude*1.5 else 40.0
         filtered += (x.toDouble().coerceIn(-limit,limit)-before)*(1-exp(-dt/.025))
-        val threshold = if (steps == 6) max(.10,amplitude*.10) else .14
+        val threshold = if (steps == 6) (amplitude*.10).coerceIn(.10,.35) else .14
         if (abs(filtered) < threshold) {
             if (quietSince < 0) quietSince = t
-            if (t-quietSince > (if (steps == 6) (half*.30).coerceIn(.22,.75) else .68)) { clear(); direction=0; peak=0.0 }
+            if (t-quietSince > (if (steps == 6) (half*.30).coerceIn(.22,.75) else .68)) { clear(); direction=0; peak=0.0; candidateSince = -1.0 }
         } else quietSince = -1.0
 
         if (filtered*before <= 0 && filtered != before)
             crossing = t - dt*abs(filtered/(filtered-before)) - .025
+        // A sign change near zero is tentative. Keep the old lobe and its
+        // peak until sustained motion on the opposite side confirms it.
         val sign = if (filtered > 0) 1 else -1
-        if (sign != direction && abs(filtered) >= threshold) {
+        val reference = if (steps == 0) peak else min(peak, amplitude)
+        val gate = max(.22, reference * .20)
+        if (sign == direction || abs(filtered) < gate) {
+            candidateSince = -1.0
+        } else if (candidateSince < 0) {
+            candidateSince = t
+        } else if (t-candidateSince >= .030) {
+            // Use the original zero crossing, not the confirmation time.
             if (direction != 0) acceptCenter(crossing)
             direction = sign
             peak = 0.0
+            candidateSince = -1.0
         }
         if (direction*filtered > peak) {
             peak = abs(filtered)

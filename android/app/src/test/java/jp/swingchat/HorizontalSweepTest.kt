@@ -57,4 +57,25 @@ class HorizontalSweepTest {
         repeat(2000){ m.sample(it*10_000_000L,(.18*cos(it*PI/100)).toFloat()) }
         assertEquals(0,m.steps)
     }
+
+    @Test fun repeatedFalseCrossingsNearTheMiddleDoNotRestartLearning() {
+        val m = HorizontalSweep()
+        for (i in 0..720) {
+            val offset = i % 60
+            val sign = if ((i / 60) % 2 == 0) 1 else -1
+            // A shallow opposite lobe, rebound, then the real reversal.
+            val x = when (offset) {
+                in 18..23 -> -.95
+                in 24..29 -> 1.1
+                else -> 12*cos(PI*i/60)*sign
+            }
+            val now = i*10_000_000L
+            m.sample(now,(x*sign).toFloat())
+            if (i >= 460) {
+                assertEquals(6,m.steps)
+                assertEquals(.60,m.half,.035)
+                assertTrue(m.column(now,16)>=0)
+            }
+        }
+    }
 }

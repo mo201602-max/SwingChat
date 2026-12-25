@@ -1,8 +1,8 @@
-# SwingChat 0.5.0
+# SwingChat 0.5.1
 
 Android 8以上で、重力を除いたX軸の加速度から横振りの周期を学習し、往復で文字を描きます。端末の線形加速度センサーが必要です。
 
-GitHub Actions の SwingChat-Center を展開して SwingChat-Center.apk を開きます。「SwingChat 中央」は旧版と別にインストールでき、設定も独立しています。
+GitHub Actions の SwingChat-Stable を展開して SwingChat-Stable.apk を開きます。「SwingChat 安定版」は旧版と別にインストールでき、設定も独立しています。
 
 1. 文字と列数を選択します。4文字の場合は24列から試してください。
 2. 表示幅を30〜100％で指定します。初期値70％では推定した振り幅の両端15％ずつを空け、中央に全列を配置します。実測角度ではなく正弦波で近似した位置です。
@@ -13,3 +13,5 @@ GitHub Actions の SwingChat-Center を展開して SwingChat-Center.apk を開�
 片道の判定範囲は0.23〜2.5秒です。振幅やノイズによっては学習できないことがあります。波形診断では直近8秒を停止して確認できます。ストラップを使用し、周囲の空間を確保してください。
 
 Android Studioで android/ を開き、JDK 17、SDK 35で ./gradlew testDebugUnitTest lintDebug assembleDebug を実行します。別アプリのビルドは ./gradlew assembleDebug -PstandaloneDiagnostic です。
+
+中央付近での小さな符号の反転を除くため、直前の振幅に応じたしきい値を反対向きに約30ミリ秒以上超えたときに中央通過を確定します。周期の計算にはゼロを横切った時刻を使います。
