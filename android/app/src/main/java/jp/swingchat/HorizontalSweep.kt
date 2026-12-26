@@ -12,11 +12,14 @@ internal class HorizontalSweep {
     private var extremeTime = 0L
     private var start = -1L
     private var quiet = -1L
+    private val durations = ArrayDeque<Double>()
+    private var half = 0.0
     private val widths = ArrayDeque<Double>()
     val steps get() = widths.size
     private var span = 0.0
 
     private fun reset() {
+        durations.clear()
         widths.clear()
         span = 0.0
         direction = 0
@@ -59,6 +62,9 @@ internal class HorizontalSweep {
         if (direction*rate>-.25 || retreat<(.045*span).coerceIn(.035,.09)) return
         val duration=(extremeTime-start)*1e-9
         if (start>=0 && duration in .12..2.8 && extreme in .18..5.0) {
+            if (durations.size == 3) durations.removeFirst()
+            durations.addLast(duration)
+            half = durations.sorted()[durations.size/2]
             if (steps==6) widths.removeFirst()
             widths.addLast(extreme)
             val sorted=widths.sorted()
@@ -71,11 +77,15 @@ internal class HorizontalSweep {
         extremeTime=nanos
     }
 
-    fun column(nanos: Long, count: Int, coverage: Int=100): Int {
+    fun column(nanos: Long, count: Int, coverage: Int=100, single: Boolean=false): Int {
         if (steps<6 || nanos-last>150_000_000L || nanos-start>2_800_000_000L) return -1
         // Positive Z moves the top of the phone left as seen from the screen.
-        val position=direction*(1.0-2.0*extreme/span)
-        val radius=coverage.coerceIn(30,100)/100.0
+        val phase = (nanos-start)*1e-9/half
+        if (phase > 1.0 || (single && phase !in 0.25..0.75)) return -1
+        val timing = .5 - .5*cos(PI*phase)
+        val progress = .4*(extreme/span) + .6*timing
+        val position = direction*(1.0-2.0*progress)
+        val radius=coverage.coerceIn(30,100)/100.0 * (if (single) .42 else 1.0)
         if (abs(position)>radius) return -1
         return ((position/radius+1)*count*.5).toInt().coerceIn(0,count-1)
     }

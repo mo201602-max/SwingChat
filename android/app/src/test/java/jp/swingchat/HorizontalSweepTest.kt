@@ -23,6 +23,21 @@ class HorizontalSweepTest {
         assertEquals(0,m.steps)
     }
 
+    @Test fun oneGlyphStaysNearMidPassDespiteChangingWidth() {
+        val m=HorizontalSweep()
+        var lit=0
+        for(i in 0..1200) {
+            val t=i*10_000_000L
+            val speed=if(i/100%2==0) 2.5 else 3.5
+            m.sample(t,(speed*sin(PI*i/100)).toFloat())
+            if(i>=800 && m.column(t,12,70,true)>=0) {
+                assertTrue(i%100 in 30..70)
+                lit++
+            }
+        }
+        assertTrue(lit>30)
+    }
+
     @Test fun smallReversalsDoNotTrain() {
         val m=HorizontalSweep()
         repeat(1000){ m.sample(it*10_000_000L,if(it%2==0) .6f else -.6f) }

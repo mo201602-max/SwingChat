@@ -93,10 +93,10 @@ class MainActivity : Activity() {
             }) }
         }
         coverage=slider("振り幅の中央に表示",30,100,prefs.getInt("coverage",70),"%")
-        root.addView(label("中央70%なら左右の端を15%ずつ空け、その中に全文字を収めます。狭くするときはゆっくり振ってください。"))
+        root.addView(label("1文字は設定幅の42%に集中します。設定70%で中央約29%です。複数文字は設定幅全体を使います。"))
         brightness=slider("画面の明るさ",20,100,prefs.getInt("brightness",80),"%")
         fun spinner(title:String,items:List<String>,index:Int):Spinner {root.addView(label(title));return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items);setSelection(index);root.addView(this) } }
-        resolution=spinner("横の解像度",listOf("16列（粗め）","24列（標準）","32列（細かめ）"),prefs.getInt("resolution",0))
+        resolution=spinner("複数文字の横の解像度",listOf("16列（粗め）","24列（標準）","32列（細かめ）"),prefs.getInt("resolution",0))
         palette=spinner("文字の色",listOf("ライム","ホワイト","ブルー","ピンク"),prefs.getInt("color",0))
         reverse=CheckBox(this).apply { text="文字の進む方向を反転";setTextColor(Color.LTGRAY);isChecked=prefs.getBoolean("reverse",false) };root.addView(reverse)
         root.addView(Button(this).apply {
@@ -111,7 +111,7 @@ class MainActivity : Activity() {
         val text=message.text.toString().trim().ifEmpty { "H" }
         prefs.edit().putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
         val colors=intArrayOf(lime,Color.WHITE,Color.rgb(114,202,255),Color.rgb(255,140,186))
-        val colCount=intArrayOf(16,24,32)[resolution.selectedItemPosition]
+        val colCount=if(text.codePointCount(0,text.length)==1) 12 else intArrayOf(16,24,32)[resolution.selectedItemPosition]
         val attrs=window.attributes;savedBrightness=attrs.screenBrightness;savedMode=attrs.preferredDisplayModeId;savedRate=attrs.preferredRefreshRate
         val display=currentDisplay();val current=display.mode
         val best=display.supportedModes.filter { it.physicalWidth==current.physicalWidth&&it.physicalHeight==current.physicalHeight }.maxByOrNull { it.refreshRate }
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
         val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress)
         stage.addView(light,FrameLayout.LayoutParams(-1,-1))
-        val exit=Button(this).apply { this.text="終了 ×";alpha=.65f;setOnClickListener { stopLight() } }
+        val exit=Button(this).apply { this.text="終了 ×";alpha=.16f;setOnClickListener { stopLight() } }
         stage.addView(exit,FrameLayout.LayoutParams(dp(100),dp(54),Gravity.BOTTOM or Gravity.END).apply {setMargins(dp(16),0,dp(16),dp(28))})
         setContentView(stage)
         if(Build.VERSION.SDK_INT>=30){window.insetsController?.apply { hide(WindowInsets.Type.systemBars());systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }}
@@ -143,6 +143,7 @@ private class LightView(
     context: Context, text: String, private val columns: Int, private val ink: Int,
     private val reverse: Boolean, private val coverage: Int
 ): View(context), SensorEventListener {
+    private val single = text.codePointCount(0,text.length)==1
     private val motion = HorizontalSweep()
     private val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private var sensorError = false
@@ -189,7 +190,7 @@ private class LightView(
         if (!active) return
         postInvalidateOnAnimation()
         val now = SystemClock.elapsedRealtimeNanos()
-        val column = motion.column(now,columns,coverage)
+        val column = motion.column(now,columns,coverage,single)
         if (column >= 0) {
             val index = if (reverse) columns-1-column else column
             val stripe=width*.055f;val height=height*.72f;val top=(this.height-height)/2f
