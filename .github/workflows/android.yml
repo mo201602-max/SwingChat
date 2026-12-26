@@ -1,0 +1,51 @@
+name: Android APK
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 237d2fae0b067c42b10c77460e32dc2ea1979fdc
+          path: recordings
+          persist-credentials: false
+      - run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+      - run: grep REPLAY app/build/test-results/testDebugUnitTest/TEST-jp.swingchat.HorizontalSweepTest.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwingChat-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Build and verify standalone diagnostic APK
+        run: |
+          ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Dots.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Dots.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Dots.apk > badging.txt
+          grep -F "package: name='jp.swingchat.dots'" badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwingChat-Dots
+          path: android/SwingChat-Dots.apk
+          if-no-files-found: error
