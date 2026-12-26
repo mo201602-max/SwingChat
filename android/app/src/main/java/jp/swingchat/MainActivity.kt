@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var message: EditText
     private lateinit var resolution: Spinner
     private lateinit var palette: Spinner
+    private lateinit var advance: SeekBar
     private lateinit var coverage: SeekBar
     private lateinit var brightness: SeekBar
     private lateinit var reverse: CheckBox
@@ -85,15 +86,17 @@ class MainActivity : Activity() {
         })
         root.addView(label("メッセージ（まずは1文字がおすすめ）"))
         message=EditText(this).apply { setText(prefs.getString("text","H"));setTextColor(Color.WHITE);setSingleLine();filters=arrayOf(InputFilter.LengthFilter(4));textSize=30f };root.addView(message)
-        fun slider(title: String, min: Int, max: Int, value: Int, unit: String): SeekBar {
-            val text=label("$title  $value$unit");root.addView(text)
+        fun slider(title: String, min: Int, max: Int, value: Int, unit: String, step: Int = 1): SeekBar {
+            val text=label("$title  ${value*step}$unit");root.addView(text)
             return SeekBar(this).apply { this.min=min;this.max=max;progress=value;root.addView(this);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){ text.text="$title  $p$unit" }
+                override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){ text.text="$title  ${p*step}$unit" }
                 override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){}
             }) }
         }
         coverage=slider("振り幅の中央に表示",30,100,prefs.getInt("coverage",70),"%")
         root.addView(label("1文字は設定幅の42%に集中します。設定70%で中央約29%です。複数文字は設定幅全体を使います。"))
+        advance=slider("表示を早める",0,30,prefs.getInt("advanceSteps",10)," ms",5)
+        root.addView(label("0 msで前版と同じ。進行方向にずれるときは増やし、手前なら減らします。上限は片道時間の25%です。"))
         brightness=slider("画面の明るさ",20,100,prefs.getInt("brightness",80),"%")
         fun spinner(title:String,items:List<String>,index:Int):Spinner {root.addView(label(title));return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items);setSelection(index);root.addView(this) } }
         resolution=spinner("複数文字の横の解像度",listOf("16列（粗め）","24列（標準）","32列（細かめ）"),prefs.getInt("resolution",0))
@@ -109,7 +112,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION") private fun currentDisplay() = windowManager.defaultDisplay
     private fun startLight() {
         val text=message.text.toString().trim().ifEmpty { "H" }
-        prefs.edit().putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
+        prefs.edit().putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
         val colors=intArrayOf(lime,Color.WHITE,Color.rgb(114,202,255),Color.rgb(255,140,186))
         val colCount=if(text.codePointCount(0,text.length)==1) 12 else intArrayOf(16,24,32)[resolution.selectedItemPosition]
         val attrs=window.attributes;savedBrightness=attrs.screenBrightness;savedMode=attrs.preferredDisplayModeId;savedRate=attrs.preferredRefreshRate
@@ -118,7 +121,7 @@ class MainActivity : Activity() {
         attrs.preferredDisplayModeId=best?.modeId?:current.modeId;attrs.preferredRefreshRate=best?.refreshRate?:display.refreshRate;attrs.screenBrightness=brightness.progress/100f;window.attributes=attrs
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress)
+        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress,advance.progress*5)
         stage.addView(light,FrameLayout.LayoutParams(-1,-1))
         val exit=Button(this).apply { this.text="終了 ×";alpha=.16f;setOnClickListener { stopLight() } }
         stage.addView(exit,FrameLayout.LayoutParams(dp(100),dp(54),Gravity.BOTTOM or Gravity.END).apply {setMargins(dp(16),0,dp(16),dp(28))})
@@ -141,7 +144,7 @@ class MainActivity : Activity() {
 
 private class LightView(
     context: Context, text: String, private val columns: Int, private val ink: Int,
-    private val reverse: Boolean, private val coverage: Int
+    private val reverse: Boolean, private val coverage: Int, private val advanceMs: Int
 ): View(context), SensorEventListener {
     private val single = text.codePointCount(0,text.length)==1
     private val motion = HorizontalSweep()
@@ -190,7 +193,7 @@ private class LightView(
         if (!active) return
         postInvalidateOnAnimation()
         val now = SystemClock.elapsedRealtimeNanos()
-        val column = motion.column(now,columns,coverage,single)
+        val column = motion.column(now,columns,coverage,single,advanceMs)
         if (column >= 0) {
             val index = if (reverse) columns-1-column else column
             val stripe=width*.055f;val height=height*.72f;val top=(this.height-height)/2f

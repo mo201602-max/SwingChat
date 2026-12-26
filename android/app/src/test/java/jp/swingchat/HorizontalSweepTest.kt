@@ -38,6 +38,28 @@ class HorizontalSweepTest {
         assertTrue(lit>30)
     }
 
+    @Test fun advanceMovesBothPassesEarlierWithoutChangingLearning() {
+        val m = HorizontalSweep()
+        val centers = Array(2) { IntArray(3) { -1 } }
+        for (i in 0 until 10000) {
+            val t = i*1_000_000L
+            m.sample(t, (3*sin(PI*i/1000)).toFloat())
+            if (i < 8000) continue
+            val pass = i/1000 - 8
+            for ((j, ms) in listOf(0,50,100).withIndex()) {
+                val col = m.column(t,100,70,true,ms)
+                if (col >= 0 && centers[pass][j]<0 && (if (pass==0) col<50 else col>=50))
+                    centers[pass][j] = i%1000
+            }
+        }
+        for (pass in centers) {
+            assertTrue(pass[0] in 495..505)
+            assertTrue(pass[1] in 445..455)
+            assertTrue(pass[2] in 395..405)
+        }
+        assertEquals(-1, m.column(11_000_000_000L,12,70,true,150))
+    }
+
     @Test fun smallReversalsDoNotTrain() {
         val m=HorizontalSweep()
         repeat(1000){ m.sample(it*10_000_000L,if(it%2==0) .6f else -.6f) }

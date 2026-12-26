@@ -77,13 +77,16 @@ internal class HorizontalSweep {
         extremeTime=nanos
     }
 
-    fun column(nanos: Long, count: Int, coverage: Int=100, single: Boolean=false): Int {
+    fun column(nanos: Long, count: Int, coverage: Int=100, single: Boolean=false, advanceMs: Int=0): Int {
         if (steps<6 || nanos-last>150_000_000L || nanos-start>2_800_000_000L) return -1
         // Positive Z moves the top of the phone left as seen from the screen.
-        val phase = (nanos-start)*1e-9/half
+        // Predict only the rendering position. Keep turn detection and learning on sensor time.
+        val lead = min(advanceMs.coerceIn(0,150)*.001, half*.25)
+        val phase = ((nanos-start)*1e-9 + lead)/half
         if (phase > 1.0 || (single && phase !in 0.25..0.75)) return -1
         val timing = .5 - .5*cos(PI*phase)
-        val progress = .4*(extreme/span) + .6*timing
+        val predicted = extreme + max(0.0, direction*rate)*lead
+        val progress = .4*(predicted/span) + .6*timing
         val position = direction*(1.0-2.0*progress)
         val radius=coverage.coerceIn(30,100)/100.0 * (if (single) .42 else 1.0)
         if (abs(position)>radius) return -1
