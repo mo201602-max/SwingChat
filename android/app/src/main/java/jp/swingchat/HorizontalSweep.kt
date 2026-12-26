@@ -20,6 +20,14 @@ internal class HorizontalSweep {
     private var half = 0.0
     private val widths = ArrayDeque<Double>()
     val steps get() = widths.size
+    val passStart get() = start
+
+    // Peak speed of sinusoidal motion is pi/2 times mean stroke speed.
+    fun suggestedColumns(fps: Double, coverage: Int, single: Boolean): Int {
+        val width = coverage.coerceIn(30,100)/100.0 * (if (single) .42 else 1.0)
+        return (fps * half * width * 2 / PI * .92).toInt().coerceIn(4,64)
+    }
+
     private var span = 0.0
 
     private fun reset() {

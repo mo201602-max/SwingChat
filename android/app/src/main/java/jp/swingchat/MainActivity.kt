@@ -56,6 +56,7 @@ class MainActivity : Activity() {
 
     private val lime = Color.rgb(196,245,107)
     private var diagnostic: MotionDialog? = null
+    private var lastReport = ""
     private var light: LightView? = null
     private lateinit var message: EditText
     private lateinit var stroke: Spinner
@@ -102,7 +103,9 @@ class MainActivity : Activity() {
         fun spinner(title:String,items:List<String>,index:Int):Spinner {root.addView(label(title));return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items);setSelection(index);root.addView(this) } }
         stroke=spinner("文字を表示する方向（画面を見たとき）",Stroke.values().map { it.label },prefs.getInt("stroke",0))
         root.addView(label("片側だけ表示する場合も、戻すときは同じリズムで振ってください。"))
-        resolution=spinner("複数文字の横の解像度",listOf("16列（粗め）","24列（標準）","32列（細かめ）"),prefs.getInt("resolution",0))
+        resolution=spinner("横の解像度（縦32段）",listOf("自動（振る速さと描画頻度）","16列","24列","32列"),prefs.getInt("grid",0))
+        if(lastReport.isNotEmpty()) root.addView(label(lastReport))
+        root.addView(label("終了後、描画した列数／設定列数を表示します。4文字で24列未満なら少しゆっくり振ってください。"))
         palette=spinner("文字の色",listOf("ライム","ホワイト","ブルー","ピンク"),prefs.getInt("color",0))
         reverse=CheckBox(this).apply { text="文字の進む方向を反転";setTextColor(Color.LTGRAY);isChecked=prefs.getBoolean("reverse",false) };root.addView(reverse)
         root.addView(Button(this).apply {
@@ -115,9 +118,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION") private fun currentDisplay() = windowManager.defaultDisplay
     private fun startLight() {
         val text=message.text.toString().trim().ifEmpty { "H" }
-        prefs.edit().putInt("stroke",stroke.selectedItemPosition).putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
+        prefs.edit().putInt("stroke",stroke.selectedItemPosition).putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("grid",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
         val colors=intArrayOf(lime,Color.WHITE,Color.rgb(114,202,255),Color.rgb(255,140,186))
-        val colCount=if(text.codePointCount(0,text.length)==1) 12 else intArrayOf(16,24,32)[resolution.selectedItemPosition]
+        val colCount=intArrayOf(0,16,24,32)[resolution.selectedItemPosition]
         val attrs=window.attributes;savedBrightness=attrs.screenBrightness;savedMode=attrs.preferredDisplayModeId;savedRate=attrs.preferredRefreshRate
         val display=currentDisplay();val current=display.mode
         val best=display.supportedModes.filter { it.physicalWidth==current.physicalWidth&&it.physicalHeight==current.physicalHeight }.maxByOrNull { it.refreshRate }
@@ -134,6 +137,7 @@ class MainActivity : Activity() {
     }
     private fun stopLight() {
         if(light==null)return
+        lastReport=light?.report.orEmpty()
         light?.halt();light=null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val attrs=window.attributes;attrs.screenBrightness=savedBrightness;attrs.preferredDisplayModeId=savedMode;attrs.preferredRefreshRate=savedRate;window.attributes=attrs
@@ -155,20 +159,44 @@ private class LightView(
     private var sensorError = false
     private var lastSensor = 0L
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pixels: Array<BooleanArray>
+    private val rows = 32
+    private val grids = HashMap<Int, Array<IntArray>>()
+    private var fps = 0.0
+    private var previous = 0L
+    private var pass = -1L
+    private var count = 12
+    private var seen = 0L
+    var report = ""
+        private set
     private var active=true
     init {
-        // Rasterize once. Native Noto fallback allows Japanese glyphs too.
-        val bitmap=Bitmap.createBitmap(columns,16,Bitmap.Config.ARGB_8888)
+        // Sample glyph coverage at high resolution before averaging into each stripe.
+        val bitmap=Bitmap.createBitmap(384,rows*4,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bitmap)
-        paint.color=Color.WHITE;paint.typeface=Typeface.create("sans-serif",Typeface.BOLD);paint.textSize=16f;paint.textAlign=Paint.Align.CENTER
-        val bounds=Rect();paint.getTextBounds(text,0,text.length,bounds)
-        paint.textScaleX=minOf(1f,(columns-2f)/paint.measureText(text))
-        val baseline=8f-(paint.fontMetrics.ascent+paint.fontMetrics.descent)/2f
-        canvas.drawText(text,columns/2f,baseline,paint)
-        pixels=Array(columns){x->BooleanArray(16){y->Color.alpha(bitmap.getPixel(x,y))>=100} };bitmap.recycle()
-        paint.textScaleX=1f
-
+        paint.color=Color.WHITE
+        paint.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        paint.textSize=120f
+        val bounds=Rect()
+        paint.getTextBounds(text,0,text.length,bounds)
+        val scaleY=(bitmap.height-8f)/bounds.height().coerceAtLeast(1)
+        canvas.scale(368f/bounds.width().coerceAtLeast(1), scaleY)
+        canvas.drawText(text,-bounds.left+8f* bounds.width()/368f,4f/scaleY-bounds.top,paint)
+        val sums=Array(rows){IntArray(bitmap.width+1)}
+        for(y in 0 until rows) for(x in 0 until bitmap.width) {
+            var alpha=0
+            for(k in 0..3) alpha+=Color.alpha(bitmap.getPixel(x,y*4+k))
+            sums[y][x+1]=sums[y][x]+alpha
+        }
+        for(n in 4..64) {
+            if(columns!=0 && n!=columns) continue
+            grids[n]=Array(n){x->
+                val a=x*bitmap.width/n
+                val b=(x+1)*bitmap.width/n
+                IntArray(rows){y-> (sums[y][b]-sums[y][a])/(4*(b-a)) }
+            }
+        }
+        bitmap.recycle()
+        count=if(columns==0) 12 else columns
         contentDescription="ジャイロ表示（${stroke.label}）"
     }
 
@@ -196,13 +224,32 @@ private class LightView(
         if (!active) return
         postInvalidateOnAnimation()
         val now = SystemClock.elapsedRealtimeNanos()
-        val column = motion.column(now,columns,coverage,single,advanceMs,stroke)
+        // Measure draw cadence, including skipped updates. Freeze the grid for each pass.
+        val hz=display?.refreshRate?.toDouble() ?: 60.0
+        val elapsed=now-previous
+        previous=now
+        if(fps==0.0 || elapsed>150_000_000L) fps=hz
+        else if(elapsed>0) fps=minOf(hz, 1e9/(.95*1e9/fps + .05*elapsed))
+        if(pass!=motion.passStart) {
+            if(seen!=0L) {
+                val used=java.lang.Long.bitCount(seen)
+                report="直近の表示  ${hz.toInt()} Hz・描画約${Math.round(fps)} fps・横 ${used}/${count} 列・縦32段"
+            }
+            seen=0L
+            pass=motion.passStart
+            count=if(columns==0) motion.suggestedColumns(fps,coverage,single) else columns
+        }
+        val column = motion.column(now,count,coverage,single,advanceMs,stroke)
         if (column >= 0) {
-            val index = if (reverse) columns-1-column else column
+            seen=seen or (1L shl column)
+            val index = if (reverse) count-1-column else column
             val stripe=width*.055f;val height=height*.72f;val top=(this.height-height)/2f
+            val line=grids.getValue(count)[index]
             paint.color=ink
-            for(row in 0..15)if(pixels[index][row]) canvas.drawRect((width-stripe)/2f,top+row*height/16,(width+stripe)/2f,top+(row+.9f)*height/16,paint)
-
+            for(row in line.indices) if(line[row]>0) {
+                paint.alpha=line[row]
+                canvas.drawRect((width-stripe)/2f,top+row*height/rows,(width+stripe)/2f,top+(row+1)*height/rows,paint)
+            }
         } else if (motion.steps < 6 || now-lastSensor > 150_000_000L) {
             paint.color=Color.WHITE
             paint.textAlign=Paint.Align.CENTER

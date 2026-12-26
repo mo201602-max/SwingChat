@@ -82,6 +82,16 @@ class HorizontalSweepTest {
         assertEquals(6,m.steps)
     }
 
+    @Test fun automaticGridTracksFrameRateAndSpeed() {
+        for(period in listOf(500,1000)) {
+            val m=HorizontalSweep()
+            for(i in 0..period*9) m.sample(i*1_000_000L,(4*sin(PI*i/period)).toFloat())
+            assertEquals(if(period==500) 12 else 24,m.suggestedColumns(60.0,70,false))
+            assertEquals(if(period==500) 24 else 49,m.suggestedColumns(120.0,70,false))
+            assertEquals(if(period==500) 5 else 10,m.suggestedColumns(60.0,70,true))
+        }
+    }
+
     @Test fun smallReversalsDoNotTrain() {
         val m=HorizontalSweep()
         repeat(1000){ m.sample(it*10_000_000L,if(it%2==0) .6f else -.6f) }

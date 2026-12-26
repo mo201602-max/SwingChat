@@ -4,12 +4,12 @@ android {
     compileSdk = 35
     defaultConfig {
         val standalone = providers.gradleProperty("standaloneDiagnostic").isPresent
-        applicationId = if (standalone) "jp.swingchat.oneway" else "jp.swingchat"
-        manifestPlaceholders["appName"] = if (standalone) "SwingChat OneWay" else "SwingChat"
+        applicationId = if (standalone) "jp.swingchat.grid" else "jp.swingchat"
+        manifestPlaceholders["appName"] = if (standalone) "SwingChat Grid" else "SwingChat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.7.3"
+        versionCode = 13
+        versionName = "0.7.4"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
