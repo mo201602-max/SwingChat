@@ -59,6 +59,7 @@ class MainActivity : Activity() {
     private var lastReport = ""
     private var light: LightView? = null
     private lateinit var message: EditText
+    private lateinit var fontChoice: Spinner
     private lateinit var stroke: Spinner
     private lateinit var resolution: Spinner
     private lateinit var palette: Spinner
@@ -103,6 +104,8 @@ class MainActivity : Activity() {
         fun spinner(title:String,items:List<String>,index:Int):Spinner {root.addView(label(title));return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items);setSelection(index);root.addView(this) } }
         stroke=spinner("文字を表示する方向（画面を見たとき）",Stroke.values().map { it.label },prefs.getInt("stroke",0))
         root.addView(label("片側だけ表示する場合も、戻すときは同じリズムで振ってください。"))
+        fontChoice=spinner("フォント",listOf("専用ドット（A〜Z・0〜9）","Android標準"),prefs.getInt("fontChoice",0))
+        root.addView(label("小文字・日本語・記号を含む場合は全文を標準フォントで表示します。"))
         resolution=spinner("横の解像度（縦32段）",listOf("自動（振る速さと描画頻度）","16列","24列","32列"),prefs.getInt("grid",0))
         if(lastReport.isNotEmpty()) root.addView(label(lastReport))
         root.addView(label("終了後、描画した列数／設定列数を表示します。4文字で24列未満なら少しゆっくり振ってください。"))
@@ -118,7 +121,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION") private fun currentDisplay() = windowManager.defaultDisplay
     private fun startLight() {
         val text=message.text.toString().trim().ifEmpty { "H" }
-        prefs.edit().putInt("stroke",stroke.selectedItemPosition).putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("grid",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
+        prefs.edit().putInt("fontChoice",fontChoice.selectedItemPosition).putInt("stroke",stroke.selectedItemPosition).putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("grid",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
         val colors=intArrayOf(lime,Color.WHITE,Color.rgb(114,202,255),Color.rgb(255,140,186))
         val colCount=intArrayOf(0,16,24,32)[resolution.selectedItemPosition]
         val attrs=window.attributes;savedBrightness=attrs.screenBrightness;savedMode=attrs.preferredDisplayModeId;savedRate=attrs.preferredRefreshRate
@@ -127,7 +130,7 @@ class MainActivity : Activity() {
         attrs.preferredDisplayModeId=best?.modeId?:current.modeId;attrs.preferredRefreshRate=best?.refreshRate?:display.refreshRate;attrs.screenBrightness=brightness.progress/100f;window.attributes=attrs
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress,advance.progress*5,Stroke.values()[stroke.selectedItemPosition])
+        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress,advance.progress*5,Stroke.values()[stroke.selectedItemPosition],fontChoice.selectedItemPosition==0)
         stage.addView(light,FrameLayout.LayoutParams(-1,-1))
         val exit=Button(this).apply { this.text="終了 ×";alpha=.16f;setOnClickListener { stopLight() } }
         stage.addView(exit,FrameLayout.LayoutParams(dp(100),dp(54),Gravity.BOTTOM or Gravity.END).apply {setMargins(dp(16),0,dp(16),dp(28))})
@@ -151,7 +154,7 @@ class MainActivity : Activity() {
 
 private class LightView(
     context: Context, text: String, private val columns: Int, private val ink: Int,
-    private val reverse: Boolean, private val coverage: Int, private val advanceMs: Int, private val stroke: Stroke
+    private val reverse: Boolean, private val coverage: Int, private val advanceMs: Int, private val stroke: Stroke, useDots: Boolean
 ): View(context), SensorEventListener {
     private val single = text.codePointCount(0,text.length)==1
     private val motion = HorizontalSweep()
@@ -170,6 +173,18 @@ private class LightView(
         private set
     private var active=true
     init {
+        if (useDots && SwingFont.supports(text)) {
+            for (n in 4..64) {
+                if (columns==0 || columns==n) grids[n]=SwingFont.render(text,n)
+            }
+        } else {
+            prepareStandard(text)
+        }
+        count=if(columns==0) 12 else columns
+        contentDescription="ジャイロ表示（${stroke.label}）"
+    }
+
+    private fun prepareStandard(text: String) {
         // Sample glyph coverage at high resolution before averaging into each stripe.
         val bitmap=Bitmap.createBitmap(384,rows*4,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bitmap)
@@ -196,8 +211,6 @@ private class LightView(
             }
         }
         bitmap.recycle()
-        count=if(columns==0) 12 else columns
-        contentDescription="ジャイロ表示（${stroke.label}）"
     }
 
     override fun onAttachedToWindow() {
