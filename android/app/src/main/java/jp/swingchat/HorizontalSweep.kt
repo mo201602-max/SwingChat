@@ -2,6 +2,10 @@ package jp.swingchat
 
 import kotlin.math.*
 
+internal enum class Stroke(val label: String, val gyroSign: Int) {
+    RIGHT("右振りのみ →", -1), LEFT("左振りのみ ←", 1), BOTH("往復 ↔", 0)
+}
+
 /** Integrate device Z angular rate (rad/s), resetting travel at confirmed extrema. */
 internal class HorizontalSweep {
     private var last = -1L
@@ -77,7 +81,8 @@ internal class HorizontalSweep {
         extremeTime=nanos
     }
 
-    fun column(nanos: Long, count: Int, coverage: Int=100, single: Boolean=false, advanceMs: Int=0): Int {
+    fun column(nanos: Long, count: Int, coverage: Int=100, single: Boolean=false, advanceMs: Int=0, stroke: Stroke=Stroke.BOTH): Int {
+        if (stroke != Stroke.BOTH && direction != stroke.gyroSign) return -1
         if (steps<6 || nanos-last>150_000_000L || nanos-start>2_800_000_000L) return -1
         // Positive Z moves the top of the phone left as seen from the screen.
         // Predict only the rendering position. Keep turn detection and learning on sensor time.

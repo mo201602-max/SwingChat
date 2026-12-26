@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private var diagnostic: MotionDialog? = null
     private var light: LightView? = null
     private lateinit var message: EditText
+    private lateinit var stroke: Spinner
     private lateinit var resolution: Spinner
     private lateinit var palette: Spinner
     private lateinit var advance: SeekBar
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT>=30) scroll.setOnApplyWindowInsetsListener { v,ins -> val s=ins.getInsets(WindowInsets.Type.systemBars());v.setPadding(s.left,s.top,s.right,s.bottom);ins }
         else scroll.fitsSystemWindows=true
         root.addView(label("SWING ↗",36f));root.addView(label("横振りで、空中にことばを。",18f))
-        root.addView(label("画面を正面に向け、上端を左右に倒して約3往復。\nそのまま振り続けると往復表示します。"))
+        root.addView(label("画面を正面に向け、上端を左右に倒して約3往復。\nそのまま振り続けると選んだ方向で表示します。"))
         root.addView(Button(this).apply {
             text="波形を記録・CSV保存"
             setOnClickListener {
@@ -95,10 +96,12 @@ class MainActivity : Activity() {
         }
         coverage=slider("振り幅の中央に表示",30,100,prefs.getInt("coverage",70),"%")
         root.addView(label("1文字は設定幅の42%に集中します。設定70%で中央約29%です。複数文字は設定幅全体を使います。"))
-        advance=slider("表示を早める",0,30,prefs.getInt("advanceSteps",10)," ms",5)
+        advance=slider("表示を早める",0,30,prefs.getInt("advanceSteps",15)," ms",5)
         root.addView(label("0 msで前版と同じ。進行方向にずれるときは増やし、手前なら減らします。上限は片道時間の25%です。"))
         brightness=slider("画面の明るさ",20,100,prefs.getInt("brightness",80),"%")
         fun spinner(title:String,items:List<String>,index:Int):Spinner {root.addView(label(title));return Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items);setSelection(index);root.addView(this) } }
+        stroke=spinner("文字を表示する方向（画面を見たとき）",Stroke.values().map { it.label },prefs.getInt("stroke",0))
+        root.addView(label("片側だけ表示する場合も、戻すときは同じリズムで振ってください。"))
         resolution=spinner("複数文字の横の解像度",listOf("16列（粗め）","24列（標準）","32列（細かめ）"),prefs.getInt("resolution",0))
         palette=spinner("文字の色",listOf("ライム","ホワイト","ブルー","ピンク"),prefs.getInt("color",0))
         reverse=CheckBox(this).apply { text="文字の進む方向を反転";setTextColor(Color.LTGRAY);isChecked=prefs.getBoolean("reverse",false) };root.addView(reverse)
@@ -112,7 +115,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION") private fun currentDisplay() = windowManager.defaultDisplay
     private fun startLight() {
         val text=message.text.toString().trim().ifEmpty { "H" }
-        prefs.edit().putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
+        prefs.edit().putInt("stroke",stroke.selectedItemPosition).putInt("advanceSteps",advance.progress).putString("text",text).putInt("coverage",coverage.progress).putInt("brightness",brightness.progress).putInt("resolution",resolution.selectedItemPosition).putInt("color",palette.selectedItemPosition).putBoolean("reverse",reverse.isChecked).apply()
         val colors=intArrayOf(lime,Color.WHITE,Color.rgb(114,202,255),Color.rgb(255,140,186))
         val colCount=if(text.codePointCount(0,text.length)==1) 12 else intArrayOf(16,24,32)[resolution.selectedItemPosition]
         val attrs=window.attributes;savedBrightness=attrs.screenBrightness;savedMode=attrs.preferredDisplayModeId;savedRate=attrs.preferredRefreshRate
@@ -121,7 +124,7 @@ class MainActivity : Activity() {
         attrs.preferredDisplayModeId=best?.modeId?:current.modeId;attrs.preferredRefreshRate=best?.refreshRate?:display.refreshRate;attrs.screenBrightness=brightness.progress/100f;window.attributes=attrs
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress,advance.progress*5)
+        light=LightView(this,text,colCount,colors[palette.selectedItemPosition],reverse.isChecked,coverage.progress,advance.progress*5,Stroke.values()[stroke.selectedItemPosition])
         stage.addView(light,FrameLayout.LayoutParams(-1,-1))
         val exit=Button(this).apply { this.text="終了 ×";alpha=.16f;setOnClickListener { stopLight() } }
         stage.addView(exit,FrameLayout.LayoutParams(dp(100),dp(54),Gravity.BOTTOM or Gravity.END).apply {setMargins(dp(16),0,dp(16),dp(28))})
@@ -144,7 +147,7 @@ class MainActivity : Activity() {
 
 private class LightView(
     context: Context, text: String, private val columns: Int, private val ink: Int,
-    private val reverse: Boolean, private val coverage: Int, private val advanceMs: Int
+    private val reverse: Boolean, private val coverage: Int, private val advanceMs: Int, private val stroke: Stroke
 ): View(context), SensorEventListener {
     private val single = text.codePointCount(0,text.length)==1
     private val motion = HorizontalSweep()
@@ -166,7 +169,7 @@ private class LightView(
         pixels=Array(columns){x->BooleanArray(16){y->Color.alpha(bitmap.getPixel(x,y))>=100} };bitmap.recycle()
         paint.textScaleX=1f
 
-        contentDescription="ジャイロで往復表示"
+        contentDescription="ジャイロ表示（${stroke.label}）"
     }
 
     override fun onAttachedToWindow() {
@@ -193,7 +196,7 @@ private class LightView(
         if (!active) return
         postInvalidateOnAnimation()
         val now = SystemClock.elapsedRealtimeNanos()
-        val column = motion.column(now,columns,coverage,single,advanceMs)
+        val column = motion.column(now,columns,coverage,single,advanceMs,stroke)
         if (column >= 0) {
             val index = if (reverse) columns-1-column else column
             val stripe=width*.055f;val height=height*.72f;val top=(this.height-height)/2f

@@ -40,12 +40,12 @@ jobs:
       - name: Build and verify standalone diagnostic APK
         run: |
           ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Timing.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Timing.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Timing.apk > badging.txt
-          grep -F "package: name='jp.swingchat.timing'" badging.txt
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-OneWay.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-OneWay.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-OneWay.apk > badging.txt
+          grep -F "package: name='jp.swingchat.oneway'" badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SwingChat-Timing
-          path: android/SwingChat-Timing.apk
+          name: SwingChat-OneWay
+          path: android/SwingChat-OneWay.apk
           if-no-files-found: error

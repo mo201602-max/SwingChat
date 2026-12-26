@@ -60,6 +60,28 @@ class HorizontalSweepTest {
         assertEquals(-1, m.column(11_000_000_000L,12,70,true,150))
     }
 
+    @Test fun oneWayKeepsAllSelectedColumnsAndBlanksReturn() {
+        val m = HorizontalSweep()
+        val left = mutableSetOf<Int>()
+        val right = mutableSetOf<Int>()
+        for (i in 0 until 12000) {
+            val t = i*1_000_000L
+            m.sample(t, (3*sin(PI*i/1000)).toFloat())
+            if (i < 8000) continue
+            val both = m.column(t,24,70,false,75)
+            val l = m.column(t,24,70,false,75,Stroke.LEFT)
+            val r = m.column(t,24,70,false,75,Stroke.RIGHT)
+            val toLeft = i/1000%2 == 0
+            assertEquals(both, if (toLeft) l else r)
+            assertEquals(-1, if (toLeft) r else l)
+            if (l>=0) left.add(l)
+            if (r>=0) right.add(r)
+        }
+        assertEquals(24,left.size)
+        assertEquals(24,right.size)
+        assertEquals(6,m.steps)
+    }
+
     @Test fun smallReversalsDoNotTrain() {
         val m=HorizontalSweep()
         repeat(1000){ m.sample(it*10_000_000L,if(it%2==0) .6f else -.6f) }
