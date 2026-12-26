@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT>=30) scroll.setOnApplyWindowInsetsListener { v,ins -> val s=ins.getInsets(WindowInsets.Type.systemBars());v.setPadding(s.left,s.top,s.right,s.bottom);ins }
         else scroll.fitsSystemWindows=true
         root.addView(label("SWING ↗",36f));root.addView(label("横振りで、空中にことばを。",18f))
-        root.addView(label("X軸の加速度を左右に約3往復して学習。\nそのまま振り続けると往復表示します。"))
+        root.addView(label("画面を正面に向け、上端を左右に倒して約3往復。\nそのまま振り続けると往復表示します。"))
         root.addView(Button(this).apply {
             text="波形を記録・CSV保存"
             setOnClickListener {
@@ -162,18 +162,18 @@ private class LightView(
         pixels=Array(columns){x->BooleanArray(16){y->Color.alpha(bitmap.getPixel(x,y))>=100} };bitmap.recycle()
         paint.textScaleX=1f
 
-        contentDescription="X軸加速度で往復表示"
+        contentDescription="ジャイロで往復表示"
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        val sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         sensorError = sensor == null || !manager.registerListener(this,sensor,10_000)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
         if (!active) return
-        motion.sample(event.timestamp,event.values[0])
+        motion.sample(event.timestamp,event.values[2])
         lastSensor = event.timestamp
     }
 
@@ -201,7 +201,7 @@ private class LightView(
             paint.textAlign=Paint.Align.CENTER
             paint.textSize=width*.04f
             val hint=when {
-                sensorError -> "X軸加速度を取得できません"
+                sensorError -> "ジャイロを取得できません"
                 lastSensor==0L -> "センサー待機中"
                 now-lastSensor>150_000_000L -> "センサー更新停止"
                 else -> "左右に振り続けてください　${motion.steps} / 6"

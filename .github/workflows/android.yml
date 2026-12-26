@@ -24,7 +24,13 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 237d2fae0b067c42b10c77460e32dc2ea1979fdc
+          path: recordings
+          persist-credentials: false
       - run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+      - run: grep REPLAY app/build/test-results/testDebugUnitTest/TEST-jp.swingchat.HorizontalSweepTest.xml
       - uses: actions/upload-artifact@v4
         with:
           name: SwingChat-debug-apk
@@ -34,12 +40,12 @@ jobs:
       - name: Build and verify standalone diagnostic APK
         run: |
           ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-CSV.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-CSV.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-CSV.apk > badging.txt
-          grep -F "package: name='jp.swingchat.csv'" badging.txt
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Gyro.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Gyro.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Gyro.apk > badging.txt
+          grep -F "package: name='jp.swingchat.gyro'" badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SwingChat-CSV
-          path: android/SwingChat-CSV.apk
+          name: SwingChat-Gyro
+          path: android/SwingChat-Gyro.apk
           if-no-files-found: error

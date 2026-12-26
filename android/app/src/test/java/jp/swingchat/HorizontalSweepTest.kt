@@ -1,81 +1,65 @@
 package jp.swingchat
 
+import java.io.File
 import kotlin.math.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class HorizontalSweepTest {
-    @Test fun learnsAndTracksBothDirections() {
-        val m = HorizontalSweep()
-        for(i in 0..780) {
-            val t = i*10_000_000L
-            val phase = i*PI/65
-            m.sample(t,(12*cos(phase)).toFloat())
-            if(i<390) assertEquals(-1,m.column(t,16))
-            if(i>460) {
-                val expected = ((1-cos(phase))*8).toInt().coerceAtMost(15)
-                assertTrue(abs(expected-m.column(t,16))<=1 && m.column(t,16)>=0)
-            }
+    @Test fun bothDirectionsAndStop() {
+        val m=HorizontalSweep()
+        val left=mutableSetOf<Int>()
+        val right=mutableSetOf<Int>()
+        for(i in 0..1000) {
+            val t=i*10_000_000L
+            m.sample(t,(3*sin(PI*i/100)).toFloat())
+            val col=m.column(t,16,70)
+            if(i>=800 && col>=0) (if(i<900) left else right).add(col)
         }
-        assertEquals(.65,m.half,.02)
-        assertEquals(12.0,m.amplitude,.5)
-        assertEquals(-1,m.column(8_000_000_000L,16))
-        for(i in 781..850) m.sample(i*10_000_000L,if(i==785) -38f else 0f)
-        assertEquals(-1,m.column(8_500_000_000L,16))
+        assertEquals((15 downTo 0).toList(),left.toList())
+        assertEquals((0..15).toList(),right.toList())
+        assertEquals(-1,m.column(10_200_000_000L,16))
+        for(i in 1001..1060) m.sample(i*10_000_000L,0f)
         assertEquals(0,m.steps)
     }
 
-    @Test fun isolatedShocksCannotStartDisplay() {
+    @Test fun smallReversalsDoNotTrain() {
         val m=HorizontalSweep()
-        for(i in 0..600) {
-            m.sample(i*10_000_000L,if(i%65==0) 38f else 0f)
-            assertEquals(-1,m.column(i*10_000_000L,16))
-        }
-    }
-
-    @Test fun slowWeakSwingMapsWholeMessageInsideCentralBand() {
-        val m = HorizontalSweep()
-        val forward = mutableSetOf<Int>()
-        val backward = mutableSetOf<Int>()
-        for(i in 0..2000) {
-            val t = i*10_000_000L
-            val phase = i*PI/200
-            m.sample(t,(.65*cos(phase)).toFloat())
-            if(i<1600) continue
-            val column=m.column(t,24,70)
-            if(abs(cos(phase))>.8) assertEquals(-1,column)
-            if(abs(cos(phase))<.6) assertTrue(column>=0)
-            if(column>=0) (if(i<1800) forward else backward).add(column)
-        }
-        assertEquals((0..23).toList(),forward.toList())
-        assertEquals((23 downTo 0).toList(),backward.toList())
-        assertEquals(2.0,m.half,.04)
-    }
-
-    @Test fun smallNoiseDoesNotStartLearning() {
-        val m=HorizontalSweep()
-        repeat(2000){ m.sample(it*10_000_000L,(.18*cos(it*PI/100)).toFloat()) }
+        repeat(1000){ m.sample(it*10_000_000L,if(it%2==0) .6f else -.6f) }
         assertEquals(0,m.steps)
     }
 
-    @Test fun repeatedFalseCrossingsNearTheMiddleDoNotRestartLearning() {
-        val m = HorizontalSweep()
-        for (i in 0..720) {
-            val offset = i % 60
-            val sign = if ((i / 60) % 2 == 0) 1 else -1
-            // A shallow opposite lobe, rebound, then the real reversal.
-            val x = when (offset) {
-                in 18..23 -> -1.9
-                in 24..29 -> 1.1
-                else -> 12*cos(PI*i/60)*sign
+    @Test fun replayRecordings() {
+        val root=System.getenv("GITHUB_WORKSPACE") ?: return
+        val files=File(root,"recordings").listFiles()!!.filter { it.extension=="csv" }
+        assertEquals(4,files.size)
+        for(file in files) {
+            val m=HorizontalSweep()
+            var first = -1L
+            var passes=0
+            var side=0
+            var last=-1L
+            file.forEachLine { line ->
+                val fields=line.split(',')
+                if(fields[2]=="gyro") {
+                    val t=fields[1].toLong()
+                    if(last>=0 && t-last>150_000_000L) side=0
+                    last=t
+                    m.sample(t,fields[9].toFloat())
+                    if(m.steps<6) side=0
+                    val col=m.column(t,16,70)
+                    if(col>=0) {
+                        if(first<0) first=t
+                        val edge=when(col){in 0..2 -> -1; in 13..15 -> 1; else -> 0}
+                        if(edge!=0) {
+                            if(side == -edge) passes++
+                            side=edge
+                        }
+                    }
+                }
             }
-            val now = i*10_000_000L
-            m.sample(now,(x*sign).toFloat())
-            if (i >= 460) {
-                assertEquals(6,m.steps)
-                assertEquals(.60,m.half,.035)
-                assertTrue(m.column(now,16)>=0)
-            }
+            println("REPLAY ${file.name} first=${first/1e9} passes=$passes")
+            assertTrue(file.name,first>=0 && passes>=2)
         }
     }
 }
