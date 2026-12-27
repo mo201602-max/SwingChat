@@ -82,6 +82,10 @@ class MainActivity : Activity() {
         root.addView(label("SWING ↗",36f));root.addView(label("横振りで、空中にことばを。",18f))
         root.addView(label("画面を正面に向け、上端を左右に倒して約3往復。\nそのまま振り続けると選んだ方向で表示します。"))
         root.addView(Button(this).apply {
+            text="画面更新と同期テスト"
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity,SyncActivity::class.java)) }
+        })
+        root.addView(Button(this).apply {
             text="波形を記録・CSV保存"
             setOnClickListener {
                 diagnostic=MotionDialog(this@MainActivity).apply { show() }

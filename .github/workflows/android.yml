@@ -40,12 +40,12 @@ jobs:
       - name: Build and verify standalone diagnostic APK
         run: |
           ./gradlew assembleDebug -PstandaloneDiagnostic --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Dots.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Dots.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Dots.apk > badging.txt
-          grep -F "package: name='jp.swingchat.dots'" badging.txt
+          cp app/build/outputs/apk/debug/app-debug.apk SwingChat-Sync.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify SwingChat-Sync.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SwingChat-Sync.apk > badging.txt
+          grep -F "package: name='jp.swingchat.sync'" badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SwingChat-Dots
-          path: android/SwingChat-Dots.apk
+          name: SwingChat-Sync
+          path: android/SwingChat-Sync.apk
           if-no-files-found: error
